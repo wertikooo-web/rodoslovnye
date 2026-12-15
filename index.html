@@ -19,9 +19,9 @@ const children=id=>rels.filter(r=>allowed(r)&&r.kind==='parent_child'&&r.person_
 const partners=id=>rels.filter(r=>allowed(r)&&r.kind==='partner'&&(t.former||!former(r))&&[r.person_id,r.related_id].includes(id)).map(r=>find(r.person_id===id?r.related_id:r.person_id)).filter(Boolean);
 const seen=new Set(),rows=[],colors=['#5385b9','#a17ac2','#4c9c80','#d9a052'];const unique=xs=>xs.filter(x=>x&&!seen.has(x.id)&&seen.add(x.id));
 const spouses=partners(p.id).sort((a,b)=>Number(former(partnership(p.id,a.id)))-Number(former(partnership(p.id,b.id))));
-const selected=spouses.find(x=>x.id===t.spouse)||spouses[0];const middle=unique([p,...spouses]);const ancestors=[],desc=[];
+const selected=spouses.find(x=>x.id===t.spouse)||spouses[0];const current=spouses.filter(x=>!former(partnership(p.id,x.id))),previous=spouses.filter(x=>former(partnership(p.id,x.id)));const familyRow=[...previous,p,...current];if(t.former){for(const x of current){for(const child of children(x.id)){for(const co of parents(child.id)){if(co.id===p.id||familyRow.some(v=>v.id===co.id))continue;familyRow.push(co)}}}}const middle=unique(familyRow);const ancestors=[],desc=[];
 const roots=[p,...spouses],enabled=x=>!t.hidden.includes(x.id), seeds=t.mode==='close'?[]:t.mode==='mine'?[p]:t.mode==='wife'?(selected?[selected]:[]):roots.filter(x=>t.mode!=='custom'||enabled(x));
-const blocked=new Set(t.mode==='custom'?t.hidden:[]);let up=seeds,down=middle;
+const blocked=new Set(t.mode==='custom'?t.hidden:[]);let up=seeds,down=middle.filter(x=>x.id===p.id||spouses.some(v=>v.id===x.id));
 for(let i=0;i<t.up;i++){up=unique(up.flatMap(x=>t.collapsedUp.includes(x.id)?[]:parents(x.id)).filter(x=>!blocked.has(x.id)));if(up.length)ancestors.unshift(up)}
 for(let i=0;i<t.down;i++){down=unique(down.flatMap(x=>t.collapsedDown.includes(x.id)?[]:children(x.id)));if(down.length)desc.push(down);if(t.mode==='close')break}
 if(t.mode!=='close'&&t.distant){const base=[...ancestors.flat(),...seeds];let frontier=base;const walked=new Set(base.map(x=>x.id));for(let i=0;i<t.down&&frontier.length;i++){const next=[];for(const x of frontier){if(t.collapsedDown.includes(x.id))continue;for(const y of children(x.id)){if(blocked.has(y.id)||walked.has(y.id))continue;walked.add(y.id);next.push(y)}}const extra=unique(next);if(extra.length)desc.push(extra);frontier=next}}
