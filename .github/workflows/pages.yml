@@ -18,6 +18,13 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate browser module syntax
+        run: |
+          node --input-type=module -e "import fs from 'node:fs'; const html=fs.readFileSync('index.html','utf8'); const scripts=[...html.matchAll(/<script[^>]*>([\\s\\S]*?)<\\/script>/g)]; if(!scripts.length) throw Error('Missing script'); fs.writeFileSync('/tmp/family-check.mjs',scripts.map(x=>x[1]).join('\\n'));"
+          node --check /tmp/family-check.mjs
       - uses: actions/configure-pages@v5
       - run: |
           mkdir -p dist
