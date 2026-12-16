@@ -1,0 +1,13 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {createGraph,lifeState,yearOf} from '../src/core/genealogy.mjs';
+const p=['a','b','c','d','e'].map(id=>({id}));const r=(a,b,kind='parent_child',status='unverified')=>({person_id:a,related_id:b,kind,status});
+test('co-parents are not blood relatives',()=>assert.equal(createGraph(p,[r('a','c'),r('b','c')]).lineagePath('a','b'),null));
+test('siblings share ancestor',()=>assert.deepEqual(createGraph(p,[r('a','b'),r('a','c')]).lineagePath('b','c'),['b','a','c']));
+test('direct ancestry',()=>assert.deepEqual(createGraph(p,[r('a','b'),r('b','c')]).lineagePath('c','a'),['c','b','a']));
+test('disputed excluded',()=>assert.equal(createGraph(p,[r('a','b','parent_child','disputed')]).lineagePath('a','b'),null));
+test('cycles detected',()=>assert.ok(createGraph(p,[r('a','b'),r('b','a')]).issues.length));
+test('invalid endpoint',()=>assert.ok(createGraph(p,[r('a','z')]).issues.length));
+test('partner separate',()=>assert.equal(createGraph(p,[r('a','b','partner')]).lineagePath('a','b'),null));
+test('unknown death is uncertain',()=>assert.equal(lifeState({birth_date:'1900'},2026),'unknown'));
+test('known death',()=>assert.equal(lifeState({birth_date:'1900',death_date:'1980'},2026),'dead'));
+test('future',()=>assert.equal(lifeState({birth_date:'2000'},1990),'future'));
+test('year parsing',()=>assert.equal(yearOf('1900-01-01'),1900));
