@@ -25,10 +25,13 @@ jobs:
         run: |
           node --input-type=module -e "import fs from 'node:fs'; const html=fs.readFileSync('index.html','utf8'); const scripts=[...html.matchAll(/<script[^>]*>([\\s\\S]*?)<\\/script>/g)]; if(!scripts.length) throw Error('Missing script'); fs.writeFileSync('/tmp/family-check.mjs',scripts.map(x=>x[1]).join('\\n'));"
           node --check /tmp/family-check.mjs
+      - name: Run genealogy regression tests
+        run: node --test tests/*.test.mjs
       - uses: actions/configure-pages@v5
       - run: |
           mkdir -p dist
           cp index.html dist/
+          cp -r src dist/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
