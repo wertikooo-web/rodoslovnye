@@ -39,6 +39,37 @@ try{
   assert.ok(f.unrelated&&Object.keys(f).length>Object.keys(c).length);
   await page.locator('[data-view="horizontal"]').click();await page.locator('#save-layout').click();
   await page.locator('[data-view="compact"]').click();await page.locator('[data-view="horizontal"]').click();
-  assert.deepEqual(await read(),h);assert.deepEqual(errors,[]);
+  assert.deepEqual(await read(),h);
+  // A real mouse double click must hit the same unmoving card twice.
+  // Test every graph layout, including the saved full-tree layout.
+  for(const mode of ['compact','vertical','horizontal','full']){
+    await page.locator('#root').selectOption('focus');
+    await page.locator('[data-view="'+mode+'"]').click();
+    const target=page.locator('[data-node="child"]');
+    const before=await page.locator('#graph').evaluate(e=>e.style.transform);
+    await target.click();
+    await page.waitForFunction(()=>document.querySelector('#details h2')?.textContent==='Михаил Тестов');
+    assert.equal(await page.locator('#root').inputValue(),'focus');
+    assert.equal(await page.locator('#graph').evaluate(e=>e.style.transform),before);
+    await target.dblclick({delay:80});
+    assert.equal(await page.locator('#root').inputValue(),'child');
+    assert.equal(await page.locator('.selected-node').getAttribute('data-node'),'child');
+    assert.match(await page.locator('.selected-node').textContent(),/Выбранный человек/);
+    assert.equal(await page.locator('#details h2').textContent(),'Михаил Тестов');
+    assert.equal(await page.locator('#graph').getAttribute('data-layout'),mode);
+    const card=await page.locator('.selected-node').boundingBox(),viewport=await page.locator('#viewport').boundingBox();
+    assert.ok(Math.abs(card.x+card.width/2-viewport.x-viewport.width/2)<3,'card must be horizontally centered');
+    assert.ok(Math.abs(card.y+card.height/2-viewport.y-viewport.height/2)<3,'card must be vertically centered');
+    console.log('Double click recentered '+mode+' at child; single click did not move graph.');
+  }
+  // On a restricted family view the visible set must also be rebuilt for the new root.
+  await page.locator('#root').selectOption('focus');
+  await page.locator('[data-view="compact"]').click();
+  await page.locator('.branch-quick [data-mode="close"]').click();
+  assert.ok(await page.locator('[data-node="focus"]').count());
+  await page.locator('[data-node="child"]').dblclick({delay:80});
+  assert.equal(await page.locator('#root').inputValue(),'child');
+  assert.equal(await page.locator('[data-node="focus"]').count(),0);
+  assert.deepEqual(errors,[]);
   console.log('Browser regression passed: switching, rearrange, full coverage and independent saved positions.');
 }finally{await browser?.close();server.close()}
