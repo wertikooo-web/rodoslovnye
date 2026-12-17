@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {chromium} from 'playwright';
+const people=[['grand','Иван Тестов'],['grandwife','Мария Тестова'],['dad','Андрей Тестов'],['mom','Ольга Тестова'],['focus','Александр Тестов'],['spouse','Анна Тестова'],['child','Михаил Тестов'],['sibling','Светлана Тестова'],['unrelated','Отдельная запись']].map(([id,full_name])=>({id,full_name,birth_date:'1950-01-01',metadata:{},status:'active'}));
+const edges=[['grand','dad','parent_child'],['grandwife','dad','parent_child'],['grand','grandwife','partner'],['dad','focus','parent_child'],['mom','focus','parent_child'],['dad','mom','partner'],['dad','sibling','parent_child'],['mom','sibling','parent_child'],['focus','spouse','partner'],['focus','child','parent_child'],['spouse','child','parent_child']];
+const rels=edges.map(([person_id,related_id,kind],i)=>({id:'r'+i,person_id,related_id,kind,status:'confirmed',metadata:{}}));
+const mock='const people='+JSON.stringify(people)+';const rels='+JSON.stringify(rels)+';'+
+`export function createClient(){return {auth:{getSession:async()=>({data:{session:{user:{id:'fixture'}}}})},from(table){const q={select:()=>q,eq:()=>q,maybeSingle:async()=>({data:{role:'viewer'}}),order:()=>q,then(resolve){resolve({data:table==='people'?people:rels})}};return q}}}`;
+const files=new Map([['/','index.html'],['/src/core/genealogy.mjs','src/core/genealogy.mjs'],['/src/core/tree-layout.mjs','src/core/tree-layout.mjs']]);
+const server=createServer(async(req,res)=>{const f=files.get(req.url);if(!f){res.writeHead(404);return res.end()}res.setHeader('Content-Type',f.endsWith('.html')?'text/html; charset=utf-8':'text/javascript; charset=utf-8');res.end(await readFile(f))});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const origin='http://127.0.0.1:'+server.address().port;
+let browser;
+try{
+  browser=await chromium.launch({headless:true});
+  const page=await browser.newPage({viewport:{width:1440,height:1000}});
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  // Mock only the CDN module in this isolated test; never contact the real database.
+  await page.route('**/*',route=>route.request().url().includes('cdn.jsdelivr.net/npm/@supabase')?route.fulfill({status:200,contentType:'application/javascript',body:mock}):route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+  await page.addInitScript(()=>localStorage.setItem('family-config',JSON.stringify({key:'sb_publishable_fixture'})));
+  await page.goto(origin);
+  await page.locator('#nav [data-page="Семейное дерево"]').click();
+  await page.locator('#root').selectOption('focus');
+  const read=()=>page.locator('[data-node]').evaluateAll(els=>Object.fromEntries(els.map(e=>[e.dataset.node,{x:e.offsetLeft,y:e.offsetTop,w:e.offsetWidth,h:e.offsetHeight,photo:getComputedStyle(e.querySelector('.node-avatar')).display}])));
+  async function snapshot(mode){
+    await page.locator('[data-view="'+mode+'"]').click();
+    assert.equal(await page.locator('[data-view="'+mode+'"]').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('#graph').getAttribute('data-layout'),mode);
+    const a=await read();await page.locator('#arrange').click();assert.deepEqual(await read(),a);
+    console.log(mode,Object.keys(a).length,'cards, selected card',a.focus);return a;
+  }
+  const c=await snapshot('compact'),v=await snapshot('vertical'),h=await snapshot('horizontal'),f=await snapshot('full');
+  assert.deepEqual(Object.keys(c).sort(),Object.keys(v).sort());assert.deepEqual(Object.keys(c).sort(),Object.keys(h).sort());
+  assert.ok(c.focus.w<v.focus.w&&c.focus.photo==='none');
+  assert.ok(v.grand.y<v.dad.y&&v.dad.y<v.focus.y&&v.focus.y<v.child.y);
+  assert.ok(h.grand.x<h.dad.x&&h.dad.x<h.focus.x&&h.focus.x<h.child.x);
+  assert.equal(h.focus.x,h.spouse.x);assert.notEqual(h.focus.y,h.spouse.y);
+  assert.ok(f.unrelated&&Object.keys(f).length>Object.keys(c).length);
+  await page.locator('[data-view="horizontal"]').click();await page.locator('#save-layout').click();
+  await page.locator('[data-view="compact"]').click();await page.locator('[data-view="horizontal"]').click();
+  assert.deepEqual(await read(),h);assert.deepEqual(errors,[]);
+  console.log('Browser regression passed: switching, rearrange, full coverage and independent saved positions.');
+}finally{await browser?.close();server.close()}
