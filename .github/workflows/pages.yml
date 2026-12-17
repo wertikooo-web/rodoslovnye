@@ -25,6 +25,12 @@ jobs:
           node --check /tmp/family-check.mjs
       - name: Run genealogy regression tests
         run: node --test tests/*.test.mjs
+      - name: Install browser test dependencies
+        run: |
+          npm install --no-save --no-package-lock playwright@1.55.1
+          npx playwright install --with-deps chromium
+      - name: Run isolated tree browser regression
+        run: node tests/tree-browser.mjs
       - uses: actions/configure-pages@v5
       - run: |
           mkdir -p dist
