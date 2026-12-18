@@ -70,6 +70,26 @@ try{
   await page.locator('[data-node="child"]').dblclick({delay:80});
   assert.equal(await page.locator('#root').inputValue(),'child');
   assert.equal(await page.locator('[data-node="focus"]').count(),0);
+  // Bulk controls clear all three checkbox categories, keep choices available,
+  // and allow one ancestral branch to be selected again.
+  await page.locator('#root').selectOption('focus');
+  await page.locator('.branch-quick [data-mode="all"]').click();
+  await page.locator('#advanced-branches').click();
+  const filterPanel=page.locator('.branch-settings');
+  const total=await filterPanel.locator('input[type="checkbox"]').count();
+  assert.ok(total>=12);
+  await page.locator('#filters-clear').click();
+  assert.equal(await filterPanel.locator('input[type="checkbox"]:checked').count(),0);
+  assert.equal(await filterPanel.locator('input[type="checkbox"]').count(),total);
+  assert.equal(await page.locator('[data-node]').count(),1);
+  assert.equal(await page.locator('#root').inputValue(),'focus');
+  await filterPanel.locator('[data-branch="dad"]').check();
+  assert.ok(await page.locator('[data-node="dad"]').count());
+  assert.equal(await page.locator('[data-node="mom"]').count(),0);
+  await page.locator('#filters-select-all').click();
+  assert.equal(await filterPanel.locator('input[type="checkbox"]:checked').count(),total);
+  assert.ok(await page.locator('[data-node="mom"]').count());
+  console.log('Bulk filters: clear all, retain all options, restore one branch, select all passed.');
   assert.deepEqual(errors,[]);
   console.log('Browser regression passed: switching, rearrange, full coverage and independent saved positions.');
 }finally{await browser?.close();server.close()}
