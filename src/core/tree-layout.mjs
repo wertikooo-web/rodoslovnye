@@ -133,13 +133,18 @@ export function separateCrossings(routes,horizontal=false,radius=4){
  for(const route of routes)for(const [lineIndex,line] of route.lines.entries()){
   const pts=decode(line);for(let i=1;i<pts.length;i++)segments.push({route,lineIndex,i:i-1,a:pts[i-1],b:pts[i]});
  }
- const xAxis=horizontal?1:0,yAxis=1-xAxis;
- for(const s of segments){if(s.route.kind!=='family'||s.a[yAxis]!==s.b[yAxis]||s.a[xAxis]===s.b[xAxis])continue;
+ const isExtra=r=>r.kind==='sibling'||r.kind==='declared_kin';
+ const preferredAxis=horizontal?1:0;
+ for(const s of segments){
+  const extra=isExtra(s.route);
+  const xAxis=extra?(s.a[0]===s.b[0]?1:0):preferredAxis,yAxis=1-xAxis;
+  if((!extra&&s.route.kind!=='family')||s.a[yAxis]!==s.b[yAxis]||s.a[xAxis]===s.b[xAxis])continue;
   const cuts=[],lo=Math.min(s.a[xAxis],s.b[xAxis]),hi=Math.max(s.a[xAxis],s.b[xAxis]),level=s.a[yAxis];
-  for(const t of segments){if(t.route===s.route||t.route.kind!=='family'||t.a[xAxis]!==t.b[xAxis]||t.a[yAxis]===t.b[yAxis])continue;const at=t.a[xAxis];if(at>lo+radius&&at<hi-radius&&level>Math.min(t.a[yAxis],t.b[yAxis])+1&&level<Math.max(t.a[yAxis],t.b[yAxis])-1)cuts.push(at)}
+  for(const t of segments){if(t.route===s.route||(!extra&&t.route.kind!=='family')||(extra&&isExtra(t.route)&&xAxis!==preferredAxis)||t.a[xAxis]!==t.b[xAxis]||t.a[yAxis]===t.b[yAxis])continue;const at=t.a[xAxis];if(at>lo+radius&&at<hi-radius&&level>Math.min(t.a[yAxis],t.b[yAxis])+1&&level<Math.max(t.a[yAxis],t.b[yAxis])-1)cuts.push(at)}
   if(!cuts.length)continue;const sorted=unique(cuts).sort((a,b)=>a-b),ranges=[];for(const c of sorted){const l=c-radius,r=c+radius;const last=ranges.at(-1);if(last&&l<last[1])last[1]=Math.max(last[1],r);else ranges.push([l,r])}
   const pieces=[];let from=lo;for(const [l,r] of ranges){if(l>from)pieces.push([from,l]);from=r}if(from<hi)pieces.push([from,hi]);s.pieces=pieces.map(([l,r])=>{const a=[0,0],b=[0,0];a[xAxis]=l;b[xAxis]=r;a[yAxis]=b[yAxis]=level;return 'M'+a.join(' ')+' L'+b.join(' ')});
  }
  const output=new Map();for(const s of segments){if(!output.has(s.route.id+'|'+s.route.kind))output.set(s.route.id+'|'+s.route.kind,[]);output.get(s.route.id+'|'+s.route.kind).push(...(s.pieces||['M'+s.a.join(' ')+' L'+s.b.join(' ')]))}
  return routes.map(route=>({...route,displayLines:output.get(route.id+'|'+route.kind)||route.lines}));
 }
+
