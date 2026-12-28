@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
-const people=[['grand','Иван Тестов'],['grandwife','Мария Тестова'],['dad','Андрей Тестов'],['mom','Ольга Тестова'],['focus','Александр Тестов'],['spouse','Анна Тестова'],['child','Михаил Тестов'],['sibling','Светлана Тестова'],['unrelated','Отдельная запись']].map(([id,full_name])=>({id,full_name,birth_date:'1950-01-01',metadata:{},status:'active'}));
-const edges=[['grand','dad','parent_child'],['grandwife','dad','parent_child'],['grand','grandwife','partner'],['dad','focus','parent_child'],['mom','focus','parent_child'],['dad','mom','partner'],['dad','sibling','parent_child'],['mom','sibling','parent_child'],['focus','spouse','partner'],['focus','child','parent_child'],['spouse','child','parent_child']];
+const people=[['grand','Иван Тестов'],['grandwife','Мария Тестова'],['dad','Андрей Тестов'],['mom','Ольга Тестова'],['focus','Александр Тестов'],['spouse','Анна Тестова'],['child','Михаил Тестов'],['sibling','Светлана Тестова'],['unrelated','Отдельная запись'],['aunt','Тётя Тестова'],['cousin','Дальняя родственница']].map(([id,full_name])=>({id,full_name,birth_date:'1950-01-01',metadata:{},status:'active'}));
+const edges=[['grand','dad','parent_child'],['grandwife','dad','parent_child'],['grand','grandwife','partner'],['dad','focus','parent_child'],['mom','focus','parent_child'],['dad','mom','partner'],['dad','sibling','parent_child'],['mom','sibling','parent_child'],['focus','spouse','partner'],['focus','child','parent_child'],['spouse','child','parent_child'],['grand','aunt','parent_child'],['grandwife','aunt','parent_child'],['dad','aunt','sibling'],['focus','sibling','sibling'],['focus','cousin','declared_kin']];
 const rels=edges.map(([person_id,related_id,kind],i)=>({id:'r'+i,person_id,related_id,kind,status:'confirmed',metadata:{}}));
 const mock='const people='+JSON.stringify(people)+';const rels='+JSON.stringify(rels)+';'+
 `export function createClient(){return {rpc:async(name,args)=>{window.fixtureRpc={name,args};return {data:'fixture-new'}},auth:{getSession:async()=>({data:{session:{user:{id:'fixture'}}}})},from(table){const q={select:()=>q,eq:()=>q,maybeSingle:async()=>({data:{role:localStorage.getItem('fixture-role')||'viewer'}}),order:()=>q,then(resolve){resolve({data:table==='people'?people:rels})}};return q}}}`;
-const files=new Map([['/','index.html'],['/src/core/genealogy.mjs','src/core/genealogy.mjs'],['/src/core/tree-layout.mjs','src/core/tree-layout.mjs'],['/src/core/tree-actions.mjs','src/core/tree-actions.mjs'],['/src/core/person-archive.mjs','src/core/person-archive.mjs'],['/src/core/person-archive-ui.mjs','src/core/person-archive-ui.mjs'],['/src/core/local-asr.mjs','src/core/local-asr.mjs']]);
+const files=new Map([['/','index.html'],['/src/core/genealogy.mjs','src/core/genealogy.mjs'],['/src/core/tree-layout.mjs','src/core/tree-layout.mjs'],['/src/core/tree-extra-links.mjs','src/core/tree-extra-links.mjs'],['/src/core/tree-actions.mjs','src/core/tree-actions.mjs'],['/src/core/person-archive.mjs','src/core/person-archive.mjs'],['/src/core/person-archive-ui.mjs','src/core/person-archive-ui.mjs'],['/src/core/local-asr.mjs','src/core/local-asr.mjs']]);
 const server=createServer(async(req,res)=>{const f=files.get(req.url);if(!f){res.writeHead(404);return res.end()}res.setHeader('Content-Type',f.endsWith('.html')?'text/html; charset=utf-8':'text/javascript; charset=utf-8');res.end(await readFile(f))});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin='http://127.0.0.1:'+server.address().port;
@@ -106,7 +106,26 @@ try{
   assert.equal(rpc.name,'tree_add_relative');assert.equal(rpc.args.p_root_id,'focus');assert.equal(rpc.args.p_relation,'mother');assert.equal(rpc.args.p_person.full_name,'Тестовая мать');
   await dialog.waitFor({state:'detached'});
   console.log('Quick person actions: viewer restricted, editor plus, maternal form and RPC passed.');
+  // Reproduce a shallow tree where an aunt's parents are outside the view.
+  await page.locator('#root').selectOption('focus');
+  await page.locator('.branch-quick [data-mode="all"]').click();
+  await page.locator('#depth').selectOption('1');
+  for(const mode of ['compact','vertical','horizontal','full']){
+    await page.locator('[data-view="'+mode+'"]').click();
+    assert.equal(await page.locator('[data-node="aunt"]').getAttribute('data-link-state'),'linked');
+    assert.equal(await page.locator('[data-node="cousin"]').getAttribute('data-link-state'),'linked');
+    assert.equal(await page.locator('[data-node="grand"]').count(),0);
+    const routes=await page.locator('#tree-lines [data-route-kind]').evaluateAll(es=>es.map(e=>({kind:e.dataset.routeKind,pairs:JSON.parse(e.dataset.endpoints),dashed:!!e.querySelector('[stroke-dasharray]')})));
+    assert.ok(routes.some(r=>r.kind==='sibling'&&r.dashed&&r.pairs.some(p=>p.includes('aunt')&&p.includes('dad'))),'missing aunt must have a documented sibling line');
+    assert.ok(routes.some(r=>r.kind==='declared_kin'&&r.dashed&&r.pairs.some(p=>p.includes('cousin')&&p.includes('focus'))),'declared kin line missing');
+    assert.equal(await page.locator('[data-node][data-link-state="outside-view"]').count(),0);
+  }
+  await page.locator('#all-extra-links').click();assert.equal(await page.locator('#all-extra-links').getAttribute('aria-pressed'),'true');
+  assert.ok(await page.locator('#tree-lines [data-route-kind="sibling"]').count()>=2);
+  await page.locator('#all-extra-links').click();assert.equal(await page.locator('#all-extra-links').getAttribute('aria-pressed'),'false');
+  console.log('Shallow tree: recorded sibling and declared links retained in all modes; all-links control passed.');
   assert.deepEqual(errors,[]);
   console.log('Browser regression passed: switching, rearrange, full coverage and independent saved positions.');
 }finally{await browser?.close();server.close()}
+
 
