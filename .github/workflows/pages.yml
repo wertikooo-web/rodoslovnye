@@ -25,16 +25,22 @@ jobs:
         run: |
           node --input-type=module -e "import fs from 'node:fs'; const html=fs.readFileSync('index.html','utf8'); const scripts=[...html.matchAll(/<script[^>]*>([\\s\\S]*?)<\\/script>/g)]; if(!scripts.length) throw Error('Missing script'); fs.writeFileSync('/tmp/family-check.mjs',scripts.map(x=>x[1]).join('\\n'));"
           node --check /tmp/family-check.mjs
+      - name: Download pinned TinyASR assets
+        run: bash scripts/fetch-tinyasr.sh
       - name: Run genealogy regression tests
         run: node --test tests/*.test.mjs
       - name: Install browser test dependencies
         run: |
           npm install --no-save --no-package-lock playwright@1.55.1
           npx playwright install --with-deps chromium
+          sudo apt-get install -y ffmpeg
       - name: Run isolated tree browser regression
         run: |
           node tests/tree-browser.mjs
           node tests/archive-browser.mjs
+          bash scripts/fetch-test-speech.sh
+          node tests/local-asr-browser.mjs
+          node tests/archive-multimodal-browser.mjs
       - uses: actions/configure-pages@v5
         if: github.event_name != 'pull_request'
       - run: |

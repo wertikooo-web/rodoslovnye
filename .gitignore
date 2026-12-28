@@ -1,0 +1,5 @@
+node_modules
+src/vendor/tinyasr/*.wasm
+src/vendor/tinyasr/models/
+tests/fixtures/*.wav
+tests/fixtures/employment-demo.png
