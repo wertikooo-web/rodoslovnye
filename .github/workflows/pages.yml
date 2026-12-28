@@ -33,6 +33,7 @@ jobs:
         run: |
           npm install --no-save --no-package-lock playwright@1.55.1
           npx playwright install --with-deps chromium
+          sudo apt-get install -y ffmpeg
       - name: Run isolated tree browser regression
         run: |
           node tests/tree-browser.mjs
