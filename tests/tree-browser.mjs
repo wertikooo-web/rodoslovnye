@@ -6,8 +6,8 @@ const people=[['grand','Иван Тестов'],['grandwife','Мария Тес�
 const edges=[['grand','dad','parent_child'],['grandwife','dad','parent_child'],['grand','grandwife','partner'],['dad','focus','parent_child'],['mom','focus','parent_child'],['dad','mom','partner'],['dad','sibling','parent_child'],['mom','sibling','parent_child'],['focus','spouse','partner'],['focus','child','parent_child'],['spouse','child','parent_child']];
 const rels=edges.map(([person_id,related_id,kind],i)=>({id:'r'+i,person_id,related_id,kind,status:'confirmed',metadata:{}}));
 const mock='const people='+JSON.stringify(people)+';const rels='+JSON.stringify(rels)+';'+
-`export function createClient(){return {auth:{getSession:async()=>({data:{session:{user:{id:'fixture'}}}})},from(table){const q={select:()=>q,eq:()=>q,maybeSingle:async()=>({data:{role:'viewer'}}),order:()=>q,then(resolve){resolve({data:table==='people'?people:rels})}};return q}}}`;
-const files=new Map([['/','index.html'],['/src/core/genealogy.mjs','src/core/genealogy.mjs'],['/src/core/tree-layout.mjs','src/core/tree-layout.mjs'],['/src/core/person-archive.mjs','src/core/person-archive.mjs'],['/src/core/person-archive-ui.mjs','src/core/person-archive-ui.mjs'],['/src/core/local-asr.mjs','src/core/local-asr.mjs']]);
+`export function createClient(){return {rpc:async(name,args)=>{window.fixtureRpc={name,args};return {data:'fixture-new'}},auth:{getSession:async()=>({data:{session:{user:{id:'fixture'}}}})},from(table){const q={select:()=>q,eq:()=>q,maybeSingle:async()=>({data:{role:localStorage.getItem('fixture-role')||'viewer'}}),order:()=>q,then(resolve){resolve({data:table==='people'?people:rels})}};return q}}}`;
+const files=new Map([['/','index.html'],['/src/core/genealogy.mjs','src/core/genealogy.mjs'],['/src/core/tree-layout.mjs','src/core/tree-layout.mjs'],['/src/core/tree-actions.mjs','src/core/tree-actions.mjs'],['/src/core/person-archive.mjs','src/core/person-archive.mjs'],['/src/core/person-archive-ui.mjs','src/core/person-archive-ui.mjs'],['/src/core/local-asr.mjs','src/core/local-asr.mjs']]);
 const server=createServer(async(req,res)=>{const f=files.get(req.url);if(!f){res.writeHead(404);return res.end()}res.setHeader('Content-Type',f.endsWith('.html')?'text/html; charset=utf-8':'text/javascript; charset=utf-8');res.end(await readFile(f))});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin='http://127.0.0.1:'+server.address().port;
@@ -32,7 +32,7 @@ try{
   }
   const c=await snapshot('compact'),v=await snapshot('vertical'),h=await snapshot('horizontal'),f=await snapshot('full');
   assert.deepEqual(Object.keys(c).sort(),Object.keys(v).sort());assert.deepEqual(Object.keys(c).sort(),Object.keys(h).sort());
-  assert.ok(c.focus.w<v.focus.w&&c.focus.photo==='none');
+  assert.ok(c.focus.w<v.focus.w&&c.focus.h<v.focus.h);
   assert.ok(v.grand.y<v.dad.y&&v.dad.y<v.focus.y&&v.focus.y<v.child.y);
   assert.ok(h.grand.x<h.dad.x&&h.dad.x<h.focus.x&&h.focus.x<h.child.x);
   assert.equal(h.focus.x,h.spouse.x);assert.notEqual(h.focus.y,h.spouse.y);
@@ -90,6 +90,23 @@ try{
   assert.equal(await filterPanel.locator('input[type="checkbox"]:checked').count(),total);
   assert.ok(await page.locator('[data-node="mom"]').count());
   console.log('Bulk filters: clear all, retain all options, restore one branch, select all passed.');
+  // Quick actions: read-only sessions have no mutation controls.
+  assert.equal(await page.locator('.tree-node-plus').count(),0);
+  await page.evaluate(()=>localStorage.setItem('fixture-role','editor'));await page.reload();
+  await page.locator('#nav [data-page="Семейное дерево"]').click();await page.locator('#root').selectOption('focus');
+  await page.locator('[data-view="vertical"]').click();
+  const plus=page.getByRole('button',{name:'Действия: Александр Тестов'});await plus.click();
+  const dialog=page.locator('.tree-action-dialog');await dialog.getByRole('button',{name:'+ Мать',exact:true}).click();
+  assert.equal(await dialog.locator('select[name="gender"]').inputValue(),'female');
+  await dialog.locator('input[name="full_name"]').fill('Тестовая мать');
+  await dialog.locator('input[name="birth_date"]').fill('1930');
+  await dialog.getByRole('button',{name:'Добавить в дерево'}).click();
+  await page.waitForFunction(()=>window.fixtureRpc);
+  const rpc=await page.evaluate(()=>window.fixtureRpc);
+  assert.equal(rpc.name,'tree_add_relative');assert.equal(rpc.args.p_root_id,'focus');assert.equal(rpc.args.p_relation,'mother');assert.equal(rpc.args.p_person.full_name,'Тестовая мать');
+  await dialog.waitFor({state:'detached'});
+  console.log('Quick person actions: viewer restricted, editor plus, maternal form and RPC passed.');
   assert.deepEqual(errors,[]);
   console.log('Browser regression passed: switching, rearrange, full coverage and independent saved positions.');
 }finally{await browser?.close();server.close()}
+
