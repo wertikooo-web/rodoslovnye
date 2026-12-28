@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {chromium} from 'playwright';
+const html=`<div id="archive"></div><script type="module">
+import {mountPersonArchive} from '/src/core/person-archive-ui.mjs';
+const state=window.fixture={sources:[],drafts:[],files:{},applied:null};
+const person={id:'fixture',full_name:'Тестовый человек',biography:'Прежняя биография'};
+const db={from(table){const list=table.endsWith('sources')?state.sources:state.drafts;let match=()=>true,created;const q={select:()=>q,eq:(k,v)=>{const prev=match;match=r=>prev(r)&&r[k]===v;return q},order:()=>q,limit:()=>q,insert(v){created={id:crypto.randomUUID(),status:'draft',processing_state:'pending',...v};list.push(created);return q},update(v){Object.assign(list.find(match),v);return q},single:async()=>({data:created||list.find(match)}),then(resolve){resolve({data:list.filter(match)})}};return q},
+storage:{from(){return {upload:async(p,file)=>{state.files[p]=file.name;return {data:{}}},remove:async()=>({data:{}})}}},functions:{invoke:async()=>({data:{configured:false}})},rpc:async(name,body)=>{state.applied=body;return {data:true}}};
+mountPersonArchive({host:document.querySelector('#archive'),db,person,editable:true,onApplied:async()=>{document.body.dataset.applied='1'}});
+</script>`;
+const server=createServer(async(req,res)=>{if(req.url==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(html)}if(!['/src/core/person-archive.mjs','/src/core/person-archive-ui.mjs'].includes(req.url)){res.writeHead(404);return res.end()}res.setHeader('Content-Type','text/javascript; charset=utf-8');res.end(await readFile('.'+req.url))});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+let b;try{b=await chromium.launch();const page=await b.newPage();page.on('dialog',d=>d.accept());const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:'+server.address().port);await page.getByPlaceholder('Например: В 1968 году переехал в Кишинёв, работал инженером…').fill('Работал инженером');await page.locator('input[type=file][multiple]').setInputFiles({name:'letter.txt',mimeType:'text/plain',buffer:Buffer.from('Письмо')});await page.getByRole('button',{name:'Сохранить материалы',exact:true}).click();await page.getByText('Сохранено: 2',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>fixture.sources.length),2);assert.equal(await page.evaluate(()=>Object.values(fixture.files)[0]),'letter.txt');await page.getByRole('button',{name:'Черновик из текстов без ИИ'}).click();await page.getByRole('heading',{name:'Черновик без ИИ'}).waitFor();await page.getByRole('button',{name:'Применить биографию к карточке'}).click();await page.locator('body[data-applied="1"]').waitFor();assert.equal(await page.evaluate(()=>fixture.applied.p_biography),'Прежняя биография\n\nРаботал инженером');assert.equal(await page.evaluate(()=>fixture.sources[0].original_text),'Работал инженером');assert.deepEqual(errors,[]);console.log('Archive: upload, original retention, draft, review and RPC passed.')}finally{await b?.close();server.close()}
