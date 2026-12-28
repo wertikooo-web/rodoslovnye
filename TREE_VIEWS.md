@@ -14,3 +14,7 @@ Branch modes, depth filters, spouse selection, collapse actions, named local vie
 The four graph modes use the same layout and connector engine: contiguous partner blocks, sibling cohorts, generation-specific lanes and one shared rail per set of documented parents. Overlapping rails get separate lanes; unrelated crossings have a small bridge gap rather than a false junction. Compact cards show a small photo or initial when zoom permits. The archive's original green/ivory palette and branch colors are retained. Old named views keep their settings but regenerate old coordinates in layout v10.
 
 Editors and owners can use the plus on a card to create a relative, link an existing record, edit profile fields, manage existing relationships or archive a person. The database function tree_add_relative creates a new person and relation atomically, rejects duplicate relations and cycles, and does not invent a co-parent or marriage. Viewers can inspect the tree without mutation controls.
+
+
+## Recorded lateral and declared links
+When depth or filters hide the common parents, a person can remain visible through a recorded sibling or declared-kin relationship. In the graph modes these links now use separately colored dashed orthogonal routes. Redundant sibling links are omitted by default to keep the chart readable; the "Все дополнительные связи" toggle displays them all. A visible card with no renderable relationship is marked, without inventing intermediate relatives. Filters continue to govern which links are eligible.
