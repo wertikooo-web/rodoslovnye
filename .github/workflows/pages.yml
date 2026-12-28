@@ -25,6 +25,8 @@ jobs:
         run: |
           node --input-type=module -e "import fs from 'node:fs'; const html=fs.readFileSync('index.html','utf8'); const scripts=[...html.matchAll(/<script[^>]*>([\\s\\S]*?)<\\/script>/g)]; if(!scripts.length) throw Error('Missing script'); fs.writeFileSync('/tmp/family-check.mjs',scripts.map(x=>x[1]).join('\\n'));"
           node --check /tmp/family-check.mjs
+      - name: Download pinned TinyASR assets
+        run: bash scripts/fetch-tinyasr.sh
       - name: Run genealogy regression tests
         run: node --test tests/*.test.mjs
       - name: Install browser test dependencies
@@ -35,6 +37,9 @@ jobs:
         run: |
           node tests/tree-browser.mjs
           node tests/archive-browser.mjs
+          bash scripts/fetch-test-speech.sh
+          node tests/local-asr-browser.mjs
+          node tests/archive-multimodal-browser.mjs
       - uses: actions/configure-pages@v5
         if: github.event_name != 'pull_request'
       - run: |
