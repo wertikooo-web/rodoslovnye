@@ -7,7 +7,7 @@ const edges=[['grand','dad','parent_child'],['grandwife','dad','parent_child'],[
 const rels=edges.map(([person_id,related_id,kind],i)=>({id:'r'+i,person_id,related_id,kind,status:'confirmed',metadata:{}}));
 const mock='const people='+JSON.stringify(people)+';const rels='+JSON.stringify(rels)+';'+
 `export function createClient(){return {auth:{getSession:async()=>({data:{session:{user:{id:'fixture'}}}})},from(table){const q={select:()=>q,eq:()=>q,maybeSingle:async()=>({data:{role:'viewer'}}),order:()=>q,then(resolve){resolve({data:table==='people'?people:rels})}};return q}}}`;
-const files=new Map([['/','index.html'],['/src/core/genealogy.mjs','src/core/genealogy.mjs'],['/src/core/tree-layout.mjs','src/core/tree-layout.mjs']]);
+const files=new Map([['/','index.html'],['/src/core/genealogy.mjs','src/core/genealogy.mjs'],['/src/core/tree-layout.mjs','src/core/tree-layout.mjs'],['/src/core/person-archive.mjs','src/core/person-archive.mjs'],['/src/core/person-archive-ui.mjs','src/core/person-archive-ui.mjs']]);
 const server=createServer(async(req,res)=>{const f=files.get(req.url);if(!f){res.writeHead(404);return res.end()}res.setHeader('Content-Type',f.endsWith('.html')?'text/html; charset=utf-8':'text/javascript; charset=utf-8');res.end(await readFile(f))});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin='http://127.0.0.1:'+server.address().port;
